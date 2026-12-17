@@ -483,5 +483,88 @@ describe('manuscript-studio parity', () => {
   eq(ours, msTotals(days, '2026-10-02', 20), 'same per-day totals as manuscript-studio\'s grid');
 });
 
+// ---- dated caps -------------------------------------------------------------------
+
+describe('maxChanges', () => {
+  const dated = [{ type: 'g', color: 'green', rank: 1, bulldoze: true, max: 2,
+    maxChanges: [{ from: '2026-10-03', max: 1 }, { from: '2026-10-02', max: null }] }];
+  const v = vm({ schema: dated, height: 20, today: '2026-10-03' },
+    [['2026-10-01', 'g', 5], ['2026-10-02', 'g', 5], ['2026-10-03', 'g', 5]], 3);
+  eq(lens(v), [2, 5, 1], 'each day keeps the cap in force that day: 2, lifted, then 1 (changes sort themselves)');
+  eq(GOS.maxOn({ schema: dated }, 'g', '2026-09-30'), 2, 'maxOn: before any change, the schema max');
+  eq(GOS.maxOn({ schema: dated }, 'g', '2026-10-02'), null, 'maxOn: null lifts the cap');
+  eq(GOS.maxOn({ schema: dated }, 'g', '2026-12-25'), 1, 'maxOn: the last change on or before the date');
+  throws(() => GOS.normalizeSettings({ schema: [{ type: 'g', color: 'green', maxChanges: [{ from: '2026-10-01', max: 0 }] }] }),
+    /maxChanges max/, 'a zero cap is rejected (null lifts a cap)');
+  throws(() => GOS.normalizeSettings({ schema: [{ type: 'g', color: 'green', maxChanges: [{ from: '2026-10-01' }, { from: '2026-10-01', max: 3 }] }] }),
+    /two maxChanges/, 'one change per date');
+});
+
+// ---- blocks ----------------------------------------------------------------------
+
+describe('blocks', () => {
+  const schema = [{ type: 'k', block: 'kitty', rank: 1, bulldoze: true }, { type: 'g', color: 'green', rank: 0 }];
+  const s = GOS.normalizeSettings({ schema, today: '2026-10-02', lookahead: 0 });
+  eq(s.byType.k.block, 'kitty', 'a built-in block needs no color');
+  eq(s.byType.k.color, null, '…and has none');
+  const v = GOS.layout(s, [
+    { date: '2026-10-01', type: 'k', count: 2 }, { date: '2026-10-01', type: 'g', count: 1 }, { date: '2026-10-01', type: 'k', count: 1 },
+  ], 2);
+  eq(v.cols[0].cells.map((c) => (c.top ? 'T' : '.')), ['.', '.', 'T', 'T'], 'top marks the highest square of each run of a type');
+  const html = GOS.renderHTML(v, s);
+  eq((html.match(/gos-block gos-block-kitty/g) || []).length, 3, 'block squares carry the block class');
+  eq((html.match(/gos-block-kitty is-top/g) || []).length, 1, '…and only the top of the run is-top');
+  eq((html.match(/style="background:/g) || []).length, 1, 'block squares have no inline color (the stylesheet paints them)');
+  const custom = GOS.normalizeSettings({ schema: [{ type: 'f', block: 'fish', color: 'blue' }], blocks: ['fish'] });
+  eq([custom.byType.f.block, custom.byType.f.color], ['fish', '#5aa9e0'], 'settings.blocks registers more; a color alongside is kept');
+  eq(custom.blocks, ['kitty', 'fish'], 'built-ins first');
+  throws(() => GOS.normalizeSettings({ schema: [{ type: 'x', block: 'dog' }] }), /unknown block/, 'an unregistered block is an error');
+  throws(() => GOS.normalizeSettings({ schema: [A], blocks: ['Big Dog'] }), /bad block name/, 'block names are lowercase words');
+});
+
+// ---- dance -----------------------------------------------------------------------
+
+describe('dance', () => {
+  const schema = [
+    { type: 'a', color: 'green', rank: 1, bulldoze: true, dance: { squares: 3, days: 2 } },
+    { type: 'b', color: 'red', dance: { squares: 1, days: 7 } },
+  ];
+  const s = { schema, height: 20, today: '2026-10-05' };
+  const v1 = vm(s, [['2026-10-04', 'a', 2], ['2026-10-05', 'a', 1]], 2);
+  eq(v1.dancing, { b: true }, 'a earned its 3 in the last 2 days: still; b earned none: dances');
+  const v2 = vm(s, [['2026-10-03', 'a', 2], ['2026-10-05', 'a', 1], ['2026-10-01', 'b', 1]], 5);
+  eq(v2.dancing, { a: true }, 'the window is the last `days` days ending today, so 10-03 is outside a 2-day one; b found one within 7');
+  eq((GOS.renderHTML(v2, s).match(/is-dancing/g) || []).length, 3, 'every shown square of a dancing type animates, old columns included');
+  const capped = vm({ schema: [{ type: 'c', color: 'blue', max: 1, dance: { squares: 2, days: 1 } }], today: '2026-10-05' },
+    [['2026-10-05', 'c', 5]], 1);
+  eq(capped.dancing, { c: true }, 'the count is of squares that exist (after the cap)');
+  const future = vm(s, [['2026-10-06', 'a', 9]], 1);
+  eq(future.dancing, { a: true, b: true }, 'tomorrow\'s squares don\'t count yet');
+  throws(() => GOS.normalizeSettings({ schema: [{ type: 'a', color: 'green', dance: { squares: 0, days: 7 } }] }), /dance is/, 'dance needs positive integers');
+});
+
+// ---- key -------------------------------------------------------------------------
+
+describe('key', () => {
+  const s = {
+    schema: [
+      { type: 'lo', color: 'green', rank: 2, label: 'bottom' },
+      { type: 'k', block: 'kitty', rank: 1, label: 'cats' },
+      { type: 'hi', color: 'red', rank: 0 },
+    ],
+    holidays: [{ date: '2026-10-01' }],
+    today: '2026-10-02',
+    lookahead: 0,
+  };
+  const key = GOS.renderKeyHTML(s);
+  ok(key.startsWith('<div class="gos-keybox">') && key.endsWith('</div></div>'), 'renderKeyHTML is one self-contained element');
+  eq([...key.matchAll(/<\/i>([^<]+)<\/span>/g)].map((m) => m[1]), ['hi', 'cats', 'bottom', 'holiday'], 'top of the column first, holiday last');
+  ok(key.includes('<i class="gos-swatch gos-block gos-block-kitty"></i>'), 'a block type gets the block as its swatch');
+  ok(!GOS.renderHTML(vm(s, [], 1), s).includes('gos-keybox'), 'no key unless asked');
+  const withKey = Object.assign({ key: true }, s);
+  ok(GOS.renderHTML(vm(withKey, [], 1), withKey).includes('gos-keybox'), 'key: true renders it inside the grid');
+  throws(() => GOS.normalizeSettings(Object.assign({}, s, { key: 'yes' })), /key must be/, 'key is a boolean');
+});
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

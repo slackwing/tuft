@@ -35,16 +35,19 @@ rainbow bonus squares.
 
 Pure functions, for tests and non-DOM uses: `layout(settings, entries,
 columns)` → view model, `renderHTML(viewModel, settings)` → HTML string,
+`renderKeyHTML(settings)` → the key as HTML (to drop in a card header),
 `createModel(settings)`, `normalizeSettings`, `fitColumns(width,
-settings)`, `heightOn(settings, date)`, `resolveColor`, `PALETTE`,
-`DEFAULTS`. In Node: `require('…/grid-of-squares.js')`; in a page:
+settings)`, `heightOn(settings, date)`, `maxOn(settings, type, date)`,
+`resolveColor`, `PALETTE`, `BLOCKS`, `DEFAULTS`. In Node: `require('…/grid-of-squares.js')`; in a page:
 `window.Tuft.GridOfSquares`.
 
 ## Settings
 
 | Setting | Default | Meaning |
 |---|---|---|
-| `schema` | required | `[{type, color, rank = 0, bulldoze = false, max, label = type}]` — `max`: at most this many of the type's squares per day, before bulldozing (the extra never exists) |
+| `schema` | required | `[{type, color, rank = 0, bulldoze = false, max, maxChanges, block, dance, label = type}]` — `max`: at most this many of the type's squares per day, before bulldozing (the extra never exists); `maxChanges`, `block`, `dance`: below |
+| `key` | `false` | A key icon in the grid's top-right corner; hover or focus shows swatch → label, top of a column first (`renderKeyHTML` puts the same anywhere) |
+| `blocks` | `[]` | More block names the page's stylesheet paints (`kitty` is built in) |
 | `height` | `10` | Column height, in squares |
 | `heightChanges` | `[]` | `[{from: 'YYYY-MM-DD', height}]` — from that date on, columns are that tall. The grid grows from the bottom: columns share a baseline |
 | `bulldozeMode` | `'skim'` | How overflow leaves a column — below |
@@ -101,6 +104,23 @@ holidays: [
   { from: '2026-11-03', to: '2026-11-08', fill: 1 },   // a week away
 ]
 ```
+
+**Dated caps.** `maxChanges: [{from: 'YYYY-MM-DD', max}]` on a type — from
+that date on, its daily cap is `max`; `null` lifts it. Earlier days keep
+the schema `max`, so history doesn't move.
+
+**Blocks.** `block: 'kitty'` on a type paints its squares (and swatch)
+with the stylesheet's `.gos-block-kitty` instead of a color — half black,
+half white on a diagonal, with two ears on the top square of each run of
+the type (`.is-top`), overlapping the square above. `color` is optional
+for a block type. Register more names with `blocks: ['fish']` and style
+`.gos-block-fish` yourself.
+
+**Dance.** `dance: {squares, days}` on a type: when fewer than `squares` of
+it were earned in the last `days` days (today included, after caps), every
+square of that type on the grid gets `.is-dancing` and wiggles — old
+columns too. None earned, nothing to wiggle. Off under
+`prefers-reduced-motion`.
 
 ## Styling
 
