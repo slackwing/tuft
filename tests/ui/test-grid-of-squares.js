@@ -483,6 +483,26 @@ describe('manuscript-studio parity', () => {
   eq(ours, msTotals(days, '2026-10-02', 20), 'same per-day totals as manuscript-studio\'s grid');
 });
 
+// ---- weekend height ---------------------------------------------------------------
+
+describe('weekend height', () => {
+  // 2026-10-10 is a Saturday, 10-11 a Sunday, 10-12 a Monday, 10-17 the next Saturday.
+  const s = { schema: [A], height: 20, weekendHeightChanges: [{ from: '2026-10-11', height: 5 }] };
+  eq(['2026-10-10', '2026-10-11', '2026-10-12', '2026-10-17'].map((d) => GOS.heightOn(s, d)), [20, 5, 20, 5],
+    'from the date on, weekends are the weekend height; weekdays and earlier weekends are not');
+  eq(GOS.heightOn({ schema: [A], height: 20, weekendHeight: 7 }, '2026-10-10'), 7, 'weekendHeight alone applies to every weekend');
+  eq(GOS.heightOn({ schema: [A], height: 20, weekendHeight: 7, weekendHeightChanges: [{ from: '2026-10-11', height: null }] }, '2026-10-11'), 20,
+    'a null change turns it off again');
+  eq(GOS.heightOn({ schema: [A], height: 20, heightChanges: [{ from: '2026-10-01', height: 48 }], weekendHeight: 12 }, '2026-10-12'), 48,
+    'weekdays still follow heightChanges');
+  const v = vm({ height: 20, weekendHeightChanges: [{ from: '2026-10-10', height: 3 }], today: '2026-10-12' }, [['2026-10-10', 'a', 5]], 3);
+  eq(lens(v), [3, 2, 0], 'a Saturday keeps 3 and bulldozes the rest into Sunday');
+  eq(v.cols.map((c) => c.height), [3, 3, 20], 'the columns are drawn at those heights');
+  eq(GOS.normalizeSettings({ schema: [A] }).weekendHeight, null, 'off by default');
+  throws(() => GOS.normalizeSettings({ schema: [A], weekendHeight: 0 }), /weekendHeight must be/, 'a weekend height is a positive integer or null');
+  throws(() => GOS.normalizeSettings({ schema: [A], weekendHeightChanges: [{ from: '2026-10-10', height: 2.5 }] }), /weekendHeightChanges height/, '…and so are its changes');
+});
+
 // ---- dated caps -------------------------------------------------------------------
 
 describe('maxChanges', () => {

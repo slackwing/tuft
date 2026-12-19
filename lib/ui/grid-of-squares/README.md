@@ -50,6 +50,8 @@ settings)`, `heightOn(settings, date)`, `maxOn(settings, type, date)`,
 | `blocks` | `[]` | More block names the page's stylesheet paints (`kitty` is built in) |
 | `height` | `10` | Column height, in squares |
 | `heightChanges` | `[]` | `[{from: 'YYYY-MM-DD', height}]` — from that date on, columns are that tall. The grid grows from the bottom: columns share a baseline |
+| `weekendHeight` | `null` | Column height on Saturdays and Sundays; `null` means the same as weekdays |
+| `weekendHeightChanges` | `[]` | `[{from, height}]` — from that date on, weekends are that tall; `null` turns the weekend height off again. Overflow bulldozes as usual, so a short Saturday spills into Sunday, then Monday |
 | `bulldozeMode` | `'skim'` | How overflow leaves a column — below |
 | `lookahead` | `0.2` | Fraction of the columns after today (`0` ≤ x < `1`) |
 | `cellSize`, `gap` | `10`, `2` | Pixels |
